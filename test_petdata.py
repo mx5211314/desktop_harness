@@ -14,6 +14,7 @@ import os
 import sys
 import tempfile
 import calendar
+import unittest
 from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +27,8 @@ def ts(y=2026, m=10, d=17, h=0, mi=0, s=0):
 
 
 def main():
-    tmp = tempfile.mkdtemp()
+    temp_dir = tempfile.TemporaryDirectory()
+    tmp = temp_dir.name
     path = os.path.join(tmp, "widget.cfg")
 
     # ---- 快捷键结构 ----
@@ -105,8 +107,8 @@ def main():
     # ---- 周日：不计时 ----
     d.data["rest_weekdays"] = [6]
     assert date(2026, 10, 4).weekday() == 6
-    assert d.in_work_window(ts(y=2026, m=10, d=4, h=10)) is False, "周日不计时"
-    assert d.in_work_window(ts(y=2026, m=10, d=5, h=10)) is True
+    assert d.in_work_window(ts(y=2026, m=10, d=18, h=10)) is False, "周日不计时"
+    assert d.in_work_window(ts(y=2026, m=10, d=19, h=10)) is True
 
     # ---- 手动模式 ----
     d.data["auto_schedule"] = False
@@ -177,26 +179,27 @@ def main():
     d2.data["rest_weekdays"] = []
     d2.data["auto_schedule"] = True
     d2.data["work_segments"] = [["08:30", "19:30"]]
-    d2.day_record().pop("paused", None)
+    day = "2026-10-20"
+    d2.day_record(day).pop("paused", None)
     # 17:42 启动：应补到 8:30 起已流逝的 552 分钟
-    d2.set_timed_minutes(398.9)  # 模拟中途退出只存了这些
+    d2.set_timed_minutes(398.9, day)  # 模拟中途退出只存了这些
     got = d2.backfill_today(datetime(2026, 10, 20, 17, 42))
     assert abs(got - 552.0) < 1e-6, "重启补算窗口内已流逝时间"
-    assert abs(d2.day_record()["timed_minutes"] - 552.0) < 1e-6
+    assert abs(d2.day_record(day)["timed_minutes"] - 552.0) < 1e-6
     # 只增不减：已有 600 分钟时保持
-    d2.set_timed_minutes(600.0)
+    d2.set_timed_minutes(600.0, day)
     got = d2.backfill_today(datetime(2026, 10, 20, 18, 0))
-    assert got == 0.0 and abs(d2.day_record()["timed_minutes"] - 600.0) < 1e-6
+    assert got == 0.0 and abs(d2.day_record(day)["timed_minutes"] - 600.0) < 1e-6
     # 封顶 cap
-    d2.set_timed_minutes(10.0)
+    d2.set_timed_minutes(10.0, day)
     got = d2.backfill_today(datetime(2026, 10, 20, 21, 0))
     assert abs(got - 660.0) < 1e-6, "19:30 后补满 660"
     # 手动暂停 → 不补
-    d2.set_timed_minutes(100.0)
-    d2.day_record()["paused"] = True
+    d2.set_timed_minutes(100.0, day)
+    d2.day_record(day)["paused"] = True
     got = d2.backfill_today(datetime(2026, 10, 20, 17, 42))
-    assert got == 0.0 and abs(d2.day_record()["timed_minutes"] - 100.0) < 1e-6
-    d2.day_record().pop("paused", None)
+    assert got == 0.0 and abs(d2.day_record(day)["timed_minutes"] - 100.0) < 1e-6
+    d2.day_record(day).pop("paused", None)
     # 周日 → 不补
     d2.data["rest_weekdays"] = [6]
     d2.set_timed_minutes(0.0)
@@ -222,7 +225,13 @@ def main():
     assert not missing, "缺鲸鱼帧: {}".format(missing)
 
     print("all tests passed")
+    temp_dir.cleanup()
+
+
+class LegacySalaryTests(unittest.TestCase):
+    def test_original_salary_rules(self):
+        main()
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

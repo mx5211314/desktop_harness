@@ -1,6 +1,8 @@
 # 运行时数据（含个人薪资记录，勿提交）
 widget.cfg
 widget.cfg.tmp
+widget.cfg.*.tmp
+widget.cfg.bak.*.tmp
 widget.cfg.bak
 
 # Python
@@ -16,3 +18,4 @@ dist/
 probe_*.png
 zoom_*.png
 *.bak
+.venv/
